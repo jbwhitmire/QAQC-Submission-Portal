@@ -7,21 +7,11 @@ no local `gcloud` needed. Access is gated by a **shared password** login.
 
 ---
 
-## Step 1 — Get the project on GitHub
+## Step 1 — Get the project on GitHub  ✅ DONE
 
-The project is already committed locally. It just needs an empty GitHub repo to
-push into. **Create the empty repo** (you do this — it's your account):
-
-1. Go to <https://github.com/new>
-2. **Repository name:** `qaqc-form-validator`
-3. **Owner:** `jbwhitmire`  ·  **Visibility:** **Private**
-4. **Do NOT** add a README, .gitignore, or license (we already have them).
-5. Click **Create repository**.
-
-Then tell me it's created and I'll push it up over your existing SSH key
-(`git@github.com:jbwhitmire/qaqc-form-validator.git`) — no browser prompt.
-(Or push it yourself from this folder: `git remote add origin
-git@github.com:jbwhitmire/qaqc-form-validator.git && git push -u origin main`.)
+The project is pushed to **`jbwhitmire/QAQC-Submission-Portal`** (branch `main`).
+Future updates: commit in this folder and `git push` — Cloud Run redeploys
+automatically once Step 3 is wired up.
 
 ---
 
@@ -47,7 +37,7 @@ Console ▸ **Cloud Run ▸ + Deploy container ▸ Service**.
 1. Choose **“Continuously deploy from a repository (source or function)”** →
    **Set up with Cloud Build**.
 2. **Repository provider:** GitHub → authenticate if asked → pick
-   **`jbwhitmire/qaqc-form-validator`**. (If the repo isn't listed, click
+   **`jbwhitmire/QAQC-Submission-Portal`**. (If the repo isn't listed, click
    *Manage connected repositories* / install the Google Cloud Build GitHub app on
    it — the same one-time authorization your other apps used.)
 3. **Branch:** `^main$`.  **Build type:** **Dockerfile** (path `/Dockerfile`).
