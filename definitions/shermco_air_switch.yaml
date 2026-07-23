@@ -1,0 +1,107 @@
+# =============================================================================
+# Test-page definition: Air Switch / MV Switch (Shermco / PowerDB schema)
+# Source form: "Forms from Jeremy/CRIT PMDC A2-2-a MV SWITCH R2.pdf"
+#
+# Encodes the two acceptance criteria the QC reviewer annotated on the form:
+#   1. ELECTRICAL TESTS resistance readings must be within +/- 50% of the
+#      LOWEST reading when compared across the three poles.
+#   2. INSULATION RESISTANCE (megohm) readings must be GREATER THAN 100,000.
+# =============================================================================
+id: shermco_air_switch
+display_name: Air Switch / MV Switch (Shermco)
+standard: "Project QC limits: pole balance +/-50% of lowest; insulation > 100,000"
+
+title_contains:
+  - "AIR SWITCH"
+requires_all:
+  - "CUSTOMER"
+  - "JOB #"
+
+fields:
+  # --- header (same Shermco format as the XFMR form) ----------------------
+  - name: customer
+    method: regex
+    regex: 'CUSTOMER\s+(.+?)\s+PAGE'
+  - name: job_number
+    method: regex
+    regex: 'JOB #\s+(\S+)'
+  - name: date
+    method: regex
+    regex: 'DATE\s+([0-9/\-]+)'
+  - name: test_status
+    method: regex
+    regex: 'TEST STATUS\s+(\w+)'
+
+  # --- ELECTRICAL TESTS: pole-to-pole balance, as % spread above the lowest -
+  # reduce=spread_pct_of_min => (max-min)/min*100 across the row's pole readings
+  - name: fuse_resistance_pole_spread_pct
+    method: table_row
+    table_anchor: "RESISTANCE MEASUREMENTS"
+    row_label: "Fuse Resistance"
+    reduce: spread_pct_of_min
+  - name: contact_resistance_pole_spread_pct
+    method: table_row
+    table_anchor: "RESISTANCE MEASUREMENTS"
+    row_label: "Contact Resistance"
+    reduce: spread_pct_of_min
+
+  # --- INSULATION RESISTANCE: the minimum reading in each row --------------
+  - name: insulation_pole_to_pole_min
+    method: table_row
+    table_anchor: "INSULATION RESISTANCE"
+    row_label: "Pole to Pole"
+    reduce: min
+  - name: insulation_pole_to_ground_min
+    method: table_row
+    table_anchor: "INSULATION RESISTANCE"
+    row_label: "Pole to Ground"
+    reduce: min
+  - name: insulation_line_to_load_min
+    method: table_row
+    table_anchor: "INSULATION RESISTANCE"
+    row_label: "Line to Load"
+    reduce: min
+
+rules:
+  - name: customer_present
+    type: present
+    field: customer
+  - name: test_status_pass
+    type: format
+    field: test_status
+    pattern: '(?i)pass'
+    message: "Form TEST STATUS is not Pass"
+
+  # (1) pole balance: spread across poles must be within 50% of the lowest
+  - name: fuse_resistance_within_50pct_of_lowest
+    type: threshold
+    field: fuse_resistance_pole_spread_pct
+    op: "<="
+    limit: 50
+    message: "Fuse resistance varies more than 50% between poles (vs the lowest pole)"
+  - name: contact_resistance_within_50pct_of_lowest
+    type: threshold
+    field: contact_resistance_pole_spread_pct
+    op: "<="
+    limit: 50
+    message: "Contact resistance varies more than 50% between poles (vs the lowest pole)"
+
+  # (2) insulation resistance must be greater than 100,000
+  - name: insulation_pole_to_pole_over_100k
+    type: threshold
+    field: insulation_pole_to_pole_min
+    op: ">"
+    limit: 100000
+    message: "Pole-to-Pole insulation resistance is not greater than 100,000"
+  - name: insulation_pole_to_ground_over_100k
+    type: threshold
+    field: insulation_pole_to_ground_min
+    op: ">"
+    limit: 100000
+    message: "Pole-to-Ground insulation resistance is not greater than 100,000"
+  - name: insulation_line_to_load_over_100k
+    type: threshold
+    field: insulation_line_to_load_min
+    op: ">"
+    limit: 100000
+    message: "Line-to-Load insulation resistance is not greater than 100,000"

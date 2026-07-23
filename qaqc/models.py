@@ -24,6 +24,7 @@ class ExtractMethod(str, Enum):
     LINE_LABEL = "line_label"        # find the label token, read words to its right
     REGEX = "regex"                  # first capture group of a regex over page text
     TABLE_COLUMN = "table_column"    # collect a measurement column, reduce (max/min/..)
+    TABLE_ROW = "table_row"          # collect a labeled row's numbers, reduce
 
 
 class FieldDef(BaseModel):
@@ -34,9 +35,12 @@ class FieldDef(BaseModel):
     # when several values share a label row, pick the Nth neighbour (0 = first)
     occurrence: int = 0
     regex: Optional[str] = None                 # for method=regex (group 1 = value)
-    table_anchor: Optional[str] = None          # table_column: phrase selecting the table
+    table_anchor: Optional[str] = None          # table_column/table_row: phrase selecting the table
     column_header: Optional[str] = None         # table_column: header of the column(s)
-    reduce: str = "first"                       # table_column: first|max|min|mean
+    row_label: Optional[str] = None             # table_row: first-cell label of the row
+    # reduce: first|max|min|mean|spread_pct_of_min
+    #   spread_pct_of_min = (max-min)/min*100  -> "within X% of the lowest" checks
+    reduce: str = "first"
     note: Optional[str] = None
 
 

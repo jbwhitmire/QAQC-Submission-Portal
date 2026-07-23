@@ -107,6 +107,12 @@ def _reduce(values: list[float], how: str) -> Optional[float]:
         return min(values)
     if how == "mean":
         return sum(values) / len(values)
+    if how == "spread_pct_of_min":
+        # (max - min) / min * 100  -> "readings within X% of the lowest"
+        lo = min(values)
+        if len(values) < 2 or lo == 0:
+            return None
+        return (max(values) - lo) / abs(lo) * 100.0
     return values[0]  # "first"
 
 
@@ -144,6 +150,29 @@ def _from_table_column(page, anchor: str, column_header: str, how: str) -> Optio
     return None
 
 
+def _from_table_row(page, anchor: str, row_label: str, how: str) -> Optional[str]:
+    """In the table containing `anchor`, find the row whose first cell matches
+    `row_label`, collect the numeric cells in that row, and reduce them.
+    Used for per-measurement-row checks (pole balance, row minimum, ...).
+    """
+    want_anchor = _norm(anchor)
+    want_row = _norm(row_label)
+    for table in page.find_tables():
+        rows = [[(c or "").strip() for c in r] for r in table.extract()]
+        flat = _norm(" ".join(c for r in rows for c in r))
+        if want_anchor not in flat:
+            continue
+        for row in rows:
+            if not row:
+                continue
+            if want_row in _norm(row[0]):
+                values = [v for cell in row[1:]
+                          if (v := parse_number(cell)) is not None]
+                reduced = _reduce(values, how)
+                return None if reduced is None else str(reduced)
+    return None
+
+
 def _extract_one(fd: FieldDef, page, rows: list[list[str]]) -> Optional[str]:
     if fd.method == ExtractMethod.TABLE_LABEL and fd.label:
         raw = _from_table(rows, fd.label, fd.occurrence)
@@ -159,6 +188,8 @@ def _extract_one(fd: FieldDef, page, rows: list[list[str]]) -> Optional[str]:
         return _from_regex(page, fd.regex)
     if fd.method == ExtractMethod.TABLE_COLUMN and fd.table_anchor and fd.column_header:
         return _from_table_column(page, fd.table_anchor, fd.column_header, fd.reduce)
+    if fd.method == ExtractMethod.TABLE_ROW and fd.table_anchor and fd.row_label:
+        return _from_table_row(page, fd.table_anchor, fd.row_label, fd.reduce)
     return None
 
 

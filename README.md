@@ -167,6 +167,11 @@ pages. See `definitions/generator_polarization_index.yaml` for the worked exampl
    - `table_column` — in the table containing `table_anchor`, collect the
      column(s) whose header matches `column_header`, and `reduce:` them
      (`max`/`min`/`mean`/`first`) — e.g. worst-case per-tap TTR `% Error`.
+   - `table_row` — in the table containing `table_anchor`, take the row whose
+     first cell matches `row_label`, collect its numbers, and `reduce:` them.
+     `reduce: spread_pct_of_min` gives `(max-min)/min*100` — for "readings within
+     X% of the lowest" checks (e.g. pole balance); `reduce: min` for a row floor
+     (e.g. every insulation reading `>` 100,000).
 5. **`rules`** — pick from the engine:
    | type | params | example |
    |---|---|---|
