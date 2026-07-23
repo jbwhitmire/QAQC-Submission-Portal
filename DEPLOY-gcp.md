@@ -76,6 +76,26 @@ Click **Create**. Cloud Build builds the image from the Dockerfile and deploys i
 
 ---
 
+## Saved recipient list — one-time Cloud Storage bucket
+
+The in-app "saved recipients" list needs a durable place to live (Cloud Run has no
+persistent disk). Point it at a small Cloud Storage bucket — one-time setup:
+
+1. **Create a bucket** — Console ▸ **Cloud Storage ▸ Buckets ▸ + Create**.
+   - **Name:** globally-unique, e.g. `qaqc-validator-state-<something>`.
+   - **Region:** same region as the service. Uniform access. Standard class. **Create**.
+2. **Grant the service account access to it** — open the bucket ▸ **Permissions** ▸
+   **Grant access**:
+   - **Principal:** `486506476843-compute@developer.gserviceaccount.com`
+   - **Role:** **Storage Object Admin** (`roles/storage.objectAdmin`) → **Save**.
+3. **Tell the app the bucket name** — Cloud Run ▸ `qaqc-validator` ▸ **Edit & Deploy
+   New Revision** ▸ **Variables & Secrets** ▸ add env var
+   **`QAQC_STATE_BUCKET`** = your bucket name → **Deploy**.
+
+That's it — add/remove recipients in the app's ✉ dialog and they persist for
+everyone. Without `QAQC_STATE_BUCKET`, the list still works but only in the local
+container instance (lost on redeploy) — so set the bucket for the shared list.
+
 ## Updating it later
 
 Just **push to `main`** — Cloud Build redeploys automatically (same as your other

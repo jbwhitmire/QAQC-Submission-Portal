@@ -106,6 +106,12 @@ def _batch_json(batch_id: str, results: list[SubmittalResult]) -> dict:
     }
 
 
+def _store_err(exc: Exception) -> str:
+    return (f"Recipient store error: {exc}. If hosted, check QAQC_STATE_BUCKET is "
+            "set and the service account has Storage Object Admin on that bucket "
+            "(see DEPLOY-gcp.md).")
+
+
 def _run_batch(pdf_paths: list[Path]) -> tuple[str, list[SubmittalResult]]:
     defs = load_definitions()
     results = [validate_pdf(p, defs) for p in pdf_paths]
@@ -193,8 +199,35 @@ def create_app(allow_local_path: bool | None = None) -> Flask:
     @app.get("/api/email/status")
     def api_email_status():
         cfg = EmailConfig.from_env()
-        return jsonify({"configured": cfg.is_complete(), "missing": cfg.missing(),
-                        "recipients": cfg.recipients})
+        return jsonify({"configured": cfg.transport_ready(),
+                        "missing": cfg.transport_missing()})
+
+    @app.get("/api/recipients")
+    def api_get_recipients():
+        from .store import get_recipients, set_recipients
+        try:
+            saved = get_recipients()
+            # one-time seed from QAQC_EMAIL_TO so the existing recipient carries over
+            if not saved:
+                env_default = EmailConfig.from_env().recipients
+                if env_default:
+                    saved = set_recipients(env_default)
+            return jsonify({"recipients": saved})
+        except Exception as exc:
+            return jsonify({"error": _store_err(exc), "recipients": []}), 502
+
+    @app.put("/api/recipients")
+    def api_put_recipients():
+        from .store import EMAIL_RE, set_recipients
+        data = request.get_json(silent=True) or {}
+        incoming = data.get("recipients") or []
+        rejected = [e for e in incoming
+                    if (e or "").strip() and not EMAIL_RE.match((e or "").strip())]
+        try:
+            saved = set_recipients(incoming)
+        except Exception as exc:
+            return jsonify({"error": _store_err(exc)}), 502
+        return jsonify({"recipients": saved, "rejected": rejected})
 
     @app.post("/api/validate")
     def api_validate():
@@ -248,16 +281,24 @@ def create_app(allow_local_path: bool | None = None) -> Flask:
 
     @app.post("/api/email/<batch_id>")
     def api_email(batch_id: str):
+        from .store import clean_emails, get_recipients
         batch = _BATCHES.get(batch_id)
         if not batch:
             return jsonify({"error": "Unknown batch (re-run validation)."}), 404
         cfg = EmailConfig.from_env()
-        if not cfg.is_complete():
-            return jsonify({"error": "SMTP not configured. Missing: "
-                            + ", ".join(cfg.missing())}), 400
+        if not cfg.transport_ready():
+            return jsonify({"error": "Email sending not configured. Missing: "
+                            + ", ".join(cfg.transport_missing())}), 400
+        # recipients: the send-time picker selection, else the saved list
+        data = request.get_json(silent=True) or {}
+        chosen = clean_emails(data.get("recipients")) if data.get("recipients") is not None \
+            else get_recipients()
+        if not chosen:
+            return jsonify({"error": "No recipients selected. Add or pick at least "
+                            "one recipient."}), 400
         subject, text_body, html_body = build_failure_email(batch["results"])
         try:
-            send_email(cfg, subject, text_body, html_body)
+            send_email(cfg, subject, text_body, html_body, recipients=chosen)
         except Exception as exc:
             msg = str(exc)
             hint = ""
@@ -267,7 +308,7 @@ def create_app(allow_local_path: bool | None = None) -> Flask:
             elif "authentication" in low or "username and password" in low or "5.7.8" in msg:
                 hint = " — Gmail rejected the login; use a 16-char App Password (not your account password) in QAQC_SMTP_PASS."
             return jsonify({"error": f"Send failed: {msg}{hint}"}), 502
-        return jsonify({"sent": True, "recipients": cfg.recipients, "subject": subject})
+        return jsonify({"sent": True, "recipients": chosen, "subject": subject})
 
     return app
 

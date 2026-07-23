@@ -55,6 +55,27 @@
            border-radius:50%;animation:spin .7s linear infinite;vertical-align:-2px}
   @keyframes spin{to{transform:rotate(360deg)}}
   .muted{color:var(--muted)}
+  /* email recipients modal */
+  .modal-overlay{position:fixed;inset:0;background:rgba(20,28,42,.55);display:none;
+    align-items:center;justify-content:center;z-index:50;padding:16px}
+  .modal-overlay.open{display:flex}
+  .modal{background:var(--card);border-radius:12px;width:440px;max-width:100%;
+    box-shadow:0 18px 50px rgba(0,0,0,.3);overflow:hidden;display:flex;flex-direction:column;max-height:90vh}
+  .modal-head{display:flex;align-items:center;padding:14px 18px;border-bottom:1px solid var(--border)}
+  .modal-title{font-weight:600;font-size:16px}
+  .modal-x{margin-left:auto;background:none;color:var(--muted);border:0;font-size:18px;cursor:pointer;padding:2px 6px}
+  .modal-body{padding:16px 18px;overflow-y:auto}
+  .modal-foot{display:flex;gap:10px;justify-content:flex-end;padding:12px 18px;border-top:1px solid var(--border)}
+  .rcpt-list{margin:10px 0;display:flex;flex-direction:column;gap:2px}
+  .rcpt-row{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:8px}
+  .rcpt-row:hover{background:var(--bg)}
+  .rcpt-row input[type=checkbox]{width:16px;height:16px}
+  .rcpt-row .em{flex:1;word-break:break-all}
+  .rcpt-del{background:none;border:0;color:var(--muted);cursor:pointer;font-size:14px;padding:2px 6px;border-radius:6px}
+  .rcpt-del:hover{background:var(--fail-bg);color:var(--fail)}
+  .rcpt-add{display:flex;gap:8px;margin-top:10px}
+  .rcpt-add input{flex:1;padding:9px 11px;border:1px solid var(--border);border-radius:8px;font:inherit}
+  .rcpt-empty{color:var(--muted);font-size:13px;padding:8px 2px}
 </style>
 </head>
 <body>
@@ -94,6 +115,28 @@
   </div>
 </main>
 
+<div id="emailModal" class="modal-overlay">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="modal-title">Send digest email</div>
+      <button class="modal-x" id="emailModalClose" title="Close">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="hint">Choose who receives this digest. Your saved list is shared and persists.</div>
+      <div id="recipientList" class="rcpt-list"></div>
+      <div class="rcpt-add">
+        <input type="email" id="newRecipient" placeholder="add an email address" autocomplete="off">
+        <button class="ghost sm" id="addRecipientBtn">Add</button>
+      </div>
+      <div class="status" id="rcptStatus"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="ghost sm" id="emailCancelBtn">Cancel</button>
+      <button id="emailSendBtn">Send to selected</button>
+    </div>
+  </div>
+</div>
+
 <script>
 const $ = s => document.querySelector(s);
 let currentBatch = null;
@@ -109,7 +152,7 @@ async function refreshEmailStatus(){
   try{
     const s = await (await fetch('/api/email/status')).json();
     if(s.configured){
-      $('#emailStatus').textContent = '→ ' + s.recipients.join(', ');
+      $('#emailStatus').textContent = '';
       $('#emailBtn').disabled = false;
     }else{
       $('#emailStatus').textContent = 'email not configured (set QAQC_SMTP_* env vars)';
@@ -194,17 +237,71 @@ async function validatePath(){
   }catch(e){ busy(false,''); $('#runStatus').innerHTML=`<span class="status err">${esc(e.message)}</span>`; }
 }
 
-async function sendEmail(){
-  if(!currentBatch) return;
-  $('#emailBtn').disabled = true;
-  $('#emailStatus').textContent = 'sending…'; $('#emailStatus').className='status';
+let savedRecipients = [];
+const EMAIL_OK = v => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
+
+async function loadRecipients(){
+  try{ savedRecipients = (await (await fetch('/api/recipients')).json()).recipients || []; }
+  catch(e){ savedRecipients = []; }
+}
+async function saveRecipients(){
   try{
-    const r = await fetch('/api/email/'+currentBatch.batch_id, {method:'POST'});
+    const d = await (await fetch('/api/recipients',{method:'PUT',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({recipients: savedRecipients})})).json();
+    savedRecipients = d.recipients || [];
+  }catch(e){}
+}
+function renderRecipients(){
+  const el = $('#recipientList');
+  if(!savedRecipients.length){
+    el.innerHTML = '<div class="rcpt-empty">No saved recipients yet — add one below.</div>';
+    return;
+  }
+  el.innerHTML = savedRecipients.map(e=>`
+    <label class="rcpt-row">
+      <input type="checkbox" checked value="${esc(e)}">
+      <span class="em">${esc(e)}</span>
+      <button type="button" class="rcpt-del" data-email="${esc(e)}" title="Remove from saved list">✕</button>
+    </label>`).join('');
+  el.querySelectorAll('.rcpt-del').forEach(b=>{
+    b.onclick = ev=>{ ev.preventDefault(); removeRecipient(b.dataset.email); };
+  });
+}
+async function addRecipient(){
+  const inp = $('#newRecipient'), v = inp.value.trim(), st = $('#rcptStatus');
+  st.className='status'; st.textContent='';
+  if(!v) return;
+  if(!EMAIL_OK(v)){ st.textContent='Not a valid email address.'; st.className='status err'; return; }
+  if(savedRecipients.some(e=>e.toLowerCase()===v.toLowerCase())){ st.textContent='Already in the list.'; return; }
+  savedRecipients.push(v); inp.value='';
+  await saveRecipients(); renderRecipients();
+}
+async function removeRecipient(email){
+  savedRecipients = savedRecipients.filter(e=>e!==email);
+  await saveRecipients(); renderRecipients();
+}
+async function openEmailModal(){
+  if(!currentBatch) return;
+  $('#rcptStatus').textContent=''; $('#rcptStatus').className='status'; $('#newRecipient').value='';
+  await loadRecipients(); renderRecipients();
+  $('#emailModal').classList.add('open');
+}
+function closeEmailModal(){ $('#emailModal').classList.remove('open'); }
+async function doSend(){
+  const checked = [...$('#recipientList').querySelectorAll('input[type=checkbox]:checked')].map(c=>c.value);
+  const st = $('#rcptStatus'); st.className='status';
+  if(!checked.length){ st.textContent='Select at least one recipient.'; st.className='status err'; return; }
+  $('#emailSendBtn').disabled = true; st.textContent='Sending…';
+  try{
+    const r = await fetch('/api/email/'+currentBatch.batch_id,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({recipients: checked})});
     const d = await r.json();
-    if(r.ok && d.sent){ $('#emailStatus').textContent = '✓ sent to ' + d.recipients.join(', '); $('#emailStatus').className='status ok'; }
-    else { $('#emailStatus').textContent = d.error||'send failed'; $('#emailStatus').className='status err'; }
-  }catch(e){ $('#emailStatus').textContent = e.message; $('#emailStatus').className='status err'; }
-  $('#emailBtn').disabled = false;
+    if(r.ok && d.sent){
+      closeEmailModal();
+      $('#emailStatus').textContent = '✓ sent to ' + d.recipients.join(', '); $('#emailStatus').className='status ok';
+    }else{ st.textContent = d.error || 'send failed'; st.className='status err'; }
+  }catch(e){ st.textContent = e.message; st.className='status err'; }
+  $('#emailSendBtn').disabled = false;
 }
 
 // wiring
@@ -216,7 +313,13 @@ fi.onchange = ()=>{ if(fi.files.length) validateFiles(fi.files); };
 drop.addEventListener('drop', e=>{ const f=[...e.dataTransfer.files].filter(x=>x.name.toLowerCase().endsWith('.pdf')); if(f.length) validateFiles(f); });
 $('#pathBtn').onclick = validatePath;
 $('#pathInput').addEventListener('keydown', e=>{ if(e.key==='Enter') validatePath(); });
-$('#emailBtn').onclick = sendEmail;
+$('#emailBtn').onclick = openEmailModal;
+$('#emailModalClose').onclick = closeEmailModal;
+$('#emailCancelBtn').onclick = closeEmailModal;
+$('#emailSendBtn').onclick = doSend;
+$('#addRecipientBtn').onclick = addRecipient;
+$('#newRecipient').addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); addRecipient(); }});
+$('#emailModal').addEventListener('click', e=>{ if(e.target.id==='emailModal') closeEmailModal(); });
 
 async function applyCapabilities(){
   try{

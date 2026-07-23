@@ -87,6 +87,16 @@ class EmailConfig:
     def is_complete(self) -> bool:
         return not self.missing()
 
+    def transport_missing(self) -> list[str]:
+        """What's missing to SEND (ignores recipients — those come from the
+        saved list / send-time picker now, not necessarily QAQC_EMAIL_TO)."""
+        need = {"QAQC_SMTP_HOST": self.host, "QAQC_SMTP_USER": self.user,
+                "QAQC_SMTP_PASS": self.password}
+        return [k for k, v in need.items() if not v]
+
+    def transport_ready(self) -> bool:
+        return not self.transport_missing()
+
 
 # --------------------------------------------------------------------------- #
 #  Email composition (pure)                                                    #
@@ -229,14 +239,18 @@ def write_preview(path, subject: str, text_body: str, html_body: str):
     return p
 
 
-def send_email(cfg: EmailConfig, subject: str, text_body: str, html_body: str) -> None:
-    if not cfg.is_complete():
+def send_email(cfg: EmailConfig, subject: str, text_body: str, html_body: str,
+               recipients: Optional[list[str]] = None) -> None:
+    if not cfg.transport_ready():
         raise RuntimeError("SMTP config incomplete; missing env vars: "
-                           + ", ".join(cfg.missing()))
+                           + ", ".join(cfg.transport_missing()))
+    to = recipients if recipients is not None else cfg.recipients
+    if not to:
+        raise RuntimeError("No recipients to send to.")
     msg = MIMEMultipart("alternative")
     msg["Subject"] = subject
     msg["From"] = cfg.sender or cfg.user
-    msg["To"] = ", ".join(cfg.recipients)
+    msg["To"] = ", ".join(to)
     msg.attach(MIMEText(text_body, "plain", "utf-8"))
     msg.attach(MIMEText(html_body, "html", "utf-8"))
 
@@ -244,9 +258,9 @@ def send_email(cfg: EmailConfig, subject: str, text_body: str, html_body: str) -
         ctx = ssl.create_default_context()
         with smtplib.SMTP_SSL(cfg.host, cfg.port, context=ctx) as s:
             s.login(cfg.user, cfg.password)
-            s.sendmail(cfg.sender or cfg.user, cfg.recipients, msg.as_string())
+            s.sendmail(cfg.sender or cfg.user, to, msg.as_string())
     else:
         with smtplib.SMTP(cfg.host, cfg.port) as s:
             s.starttls(context=ssl.create_default_context())
             s.login(cfg.user, cfg.password)
-            s.sendmail(cfg.sender or cfg.user, cfg.recipients, msg.as_string())
+            s.sendmail(cfg.sender or cfg.user, to, msg.as_string())
