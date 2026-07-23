@@ -1,0 +1,6 @@
+# Normalize line endings; code + container files stay LF in the repo
+* text=auto eol=lf
+*.bat text eol=crlf
+*.png binary
+*.pdf binary
+*.xlsx binary

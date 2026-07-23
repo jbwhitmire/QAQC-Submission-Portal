@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+reports/
+_batch/
+_*.txt
+*.xlsx
+*.html
+Forms from Jeremy/
+.git/
+.gitignore
+*.bat
+DEPLOY-gcp.md
+README.md
+inspect_*.py

@@ -1,0 +1,99 @@
+# =============================================================================
+# Test-page definition: Generator Polarization Index (PI) Test
+# Source form: GENERATORS.pdf page 1 (PowerDB)
+#
+# NOTE ON CRITERIA: the numeric acceptance value below is a PLACEHOLDER
+# (`placeholder: true`).  IEEE C57.152 / NETA give a minimum PI of ~2.0 for
+# many machine insulation classes, but the REAL project-spec value must be
+# supplied and dropped in here.  Everything else (identification, extraction,
+# presence/format checks) is production-shaped.
+# =============================================================================
+id: generator_polarization_index
+display_name: Generator Polarization Index (PI) Test
+standard: "IEEE C57.152 / NETA ATS (placeholder criteria)"
+
+# Whitelist identification (robust against the fragile first-line heuristic:
+# rotated axis labels like "smhogeM"/Megohms and section banners are ignored).
+title_contains:
+  - "GENERATOR POLARIZATION INDEX"
+  - "POLARIZATION INDEX (PI) TEST"
+# Structural anchors: the primary test page carries the header block; the
+# Megohms-vs-time chart continuation pages (which repeat the title) do not.
+requires_all:
+  - "OWNER"
+  - "JOB #"
+
+fields:
+  # --- header block (fixed label column x0~=38, table-cell pairing) --------
+  - name: owner
+    method: table_label
+    label: "OWNER"
+  - name: plant
+    method: table_label
+    label: "PLANT"
+  - name: substation
+    method: table_label
+    label: "SUBSTATION"
+  - name: job_number
+    method: table_label
+    label: "JOB #"
+  - name: date
+    method: table_label
+    label: "DATE"
+
+  # --- test conditions / people (free-text lines, not clean table cells) ---
+  - name: tested_by
+    method: line_label
+    label: "TESTED BY"
+  - name: test_voltage_kvdc
+    method: line_label
+    label: "PHASE TO GROUND TEST VOLTAGE"
+    note: "blank on the template sample -> presence check will flag it"
+  - name: core_coil_temp_c
+    method: line_label
+    label: "CORE/COIL TEMPERATURE"
+
+  # --- the actual result -------------------------------------------------- #
+  # The polarization-index numbers live in the 3-phase readings grid (per-phase
+  # POLARIZATION INDEX row).  On a FILLED sample these land in fixed cells; the
+  # bbox below is a PLACEHOLDER anchor to be finalized once a filled PDF exists.
+  - name: polarization_index
+    method: coord_anchor
+    bbox: [97, 470, 200, 500]     # PLACEHOLDER: finalize from a filled sample
+    note: "PLACEHOLDER bbox — set precisely once a filled submittal is provided"
+
+rules:
+  # presence / format (evaluable on the blank template — header is filled)
+  - name: owner_present
+    type: present
+    field: owner
+    message: "Owner is required"
+  - name: date_present
+    type: present
+    field: date
+  - name: date_format
+    type: format
+    field: date
+    pattern: '\d{1,2}/\d{1,2}/\d{4}'
+    message: "Date must be MM/DD/YYYY"
+  - name: job_number_present
+    type: present
+    field: job_number
+  - name: tested_by_present
+    type: present
+    field: tested_by
+    message: "Tested-by (technician) is required"
+  - name: test_voltage_present
+    type: present
+    field: test_voltage_kvdc
+    severity: warn
+    message: "Test voltage (kVDC) not recorded"
+
+  # range check (PLACEHOLDER acceptance value)
+  - name: polarization_index_min
+    type: threshold
+    field: polarization_index
+    op: ">="
+    limit: 2.0
+    placeholder: true
+    message: "Polarization Index below acceptance minimum (placeholder 2.0)"

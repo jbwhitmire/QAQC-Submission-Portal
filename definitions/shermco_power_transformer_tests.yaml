@@ -1,0 +1,97 @@
+# =============================================================================
+# Test-page definition: Power Transformer Tests (Shermco / PowerDB schema)
+# Source form: "Forms from Jeremy/CRIT PMDC A2-2-a XFMR.pdf" (real filled submittal)
+#
+# Demonstrates the OTHER layout family and REAL criteria read off the form:
+# the sheet prints its own "Allowed TTR Error 0.5 %" and "Winding Res Error 1 %",
+# so these range checks use real acceptance values (NOT placeholders).
+# =============================================================================
+id: shermco_power_transformer_tests
+display_name: Power Transformer Tests (Shermco)
+standard: "Form-embedded acceptance limits (Shermco / PowerDB)"
+
+title_contains:
+  - "POWER TRANSFORMER TESTS"
+requires_all:
+  - "CUSTOMER"
+  - "JOB #"
+
+fields:
+  # --- header (mid-line labels -> regex is the robust extractor here) -------
+  - name: customer
+    method: regex
+    regex: 'CUSTOMER\s+(.+?)\s+PAGE'
+  - name: job_number
+    method: regex
+    regex: 'JOB #\s+(\S+)'
+  - name: date
+    method: regex
+    regex: 'DATE\s+([0-9/\-]+)'
+  - name: substation
+    method: regex
+    regex: 'SUBSTATION\s+(.+?)\s+TEST STATUS'
+  - name: test_status
+    method: regex
+    regex: 'TEST STATUS\s+(\w+)'
+  - name: tested_by
+    method: regex
+    regex: 'TESTED BY:\s+(.+)'
+
+  # --- acceptance limits printed ON the form (criteria-from-form) -----------
+  - name: allowed_ttr_error
+    method: regex
+    regex: 'Allowed TTR Error\s+([0-9.]+)'
+  - name: allowed_winding_res_error
+    method: regex
+    regex: 'Winding Res Error\s+([0-9.]+)'
+
+  # --- measured results (collect the whole column, reduce to the worst case) -
+  - name: ttr_error_max
+    method: table_column
+    table_anchor: "Turns Ratio Tests"
+    column_header: "% Error"
+    reduce: max
+  - name: winding_diff_max
+    method: table_column
+    table_anchor: "Winding Resistance"
+    column_header: "Difference"
+    reduce: max
+
+rules:
+  # presence / format
+  - name: customer_present
+    type: present
+    field: customer
+  - name: job_number_present
+    type: present
+    field: job_number
+  - name: date_format
+    type: format
+    field: date
+    pattern: '\d{1,2}[/\-]\d{1,2}[/\-]\d{4}'
+    message: "Date must be MM/DD/YYYY or MM-DD-YYYY"
+  - name: tested_by_present
+    type: present
+    field: tested_by
+    message: "Tested-by (technician) is required"
+
+  # the form's own pass/fail must read Pass
+  - name: test_status_pass
+    type: format
+    field: test_status
+    pattern: '(?i)pass'
+    message: "Form TEST STATUS is not Pass"
+
+  # REAL range checks using the form's printed limits
+  - name: ttr_error_within_allowed
+    type: threshold
+    field: ttr_error_max
+    op: "<="
+    limit: 0.5
+    message: "Worst-case TTR % error exceeds the form's Allowed TTR Error (0.5%)"
+  - name: winding_res_diff_within_allowed
+    type: threshold
+    field: winding_diff_max
+    op: "<="
+    limit: 1.0
+    message: "Worst-case winding-resistance difference exceeds Winding Res Error (1%)"

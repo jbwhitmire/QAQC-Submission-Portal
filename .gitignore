@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+reports/
+*.xlsx
+*.html
+_*.txt
+_batch/
+
+# Real customer submittals — do NOT publish to the repo
+Forms from Jeremy/
+*.pdf
+
+# Local env / secrets (never commit)
+.env
+*.env
