@@ -4,6 +4,7 @@ __pycache__/
 reports/
 *.xlsx
 *.html
+!qaqc/ui.html
 _*.txt
 _batch/
 

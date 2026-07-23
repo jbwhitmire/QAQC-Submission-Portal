@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QAQC Form Validator</title>
+<style>
+  :root{
+    --navy:#1F3864; --navy2:#2b4a80; --bg:#f4f6f9; --card:#fff; --border:#d9dee6;
+    --text:#1a2230; --muted:#5a6675; --pass:#1a7f37; --fail:#b42318; --warn:#8a6d00;
+    --fail-bg:#fdece9; --warn-bg:#fff6e0; --pass-bg:#e8f5ec; --r:10px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:15px/1.5 system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
+  header{background:var(--navy);color:#fff;padding:14px 22px;display:flex;align-items:center;gap:14px}
+  header h1{font-size:18px;margin:0;font-weight:600;letter-spacing:.2px}
+  header .defs{margin-left:auto;font-size:13px;opacity:.85}
+  main{max-width:1060px;margin:22px auto;padding:0 18px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:18px;margin-bottom:18px}
+  .row{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+  .drop{border:2px dashed #b9c2d0;border-radius:var(--r);padding:30px;text-align:center;color:var(--muted);
+        transition:.15s;cursor:pointer;background:#fbfcfe}
+  .drop.hot{border-color:var(--navy);background:#eef2fb;color:var(--navy)}
+  .drop b{color:var(--text)}
+  .or{color:var(--muted);text-align:center;margin:12px 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:.6px}
+  input[type=text]{flex:1;min-width:240px;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font:inherit}
+  button{font:inherit;font-weight:600;border:0;border-radius:8px;padding:10px 16px;cursor:pointer;background:var(--navy);color:#fff}
+  button.ghost{background:#eef1f6;color:var(--navy)}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  button.sm{padding:7px 12px;font-size:13px}
+  .hint{font-size:12.5px;color:var(--muted)}
+  .chips{display:flex;gap:10px;flex-wrap:wrap;margin:2px 0 4px}
+  .chip{padding:6px 12px;border-radius:20px;font-size:13px;font-weight:600;background:#eef1f6;color:var(--navy)}
+  .chip.fail{background:var(--fail-bg);color:var(--fail)} .chip.pass{background:var(--pass-bg);color:var(--pass)}
+  .chip.gap{background:var(--warn-bg);color:var(--warn)}
+  .sub{border:1px solid var(--border);border-radius:var(--r);margin-bottom:12px;overflow:hidden}
+  .sub-head{display:flex;align-items:center;gap:12px;padding:12px 15px;cursor:pointer;background:#fafbfd}
+  .sub-head .name{font-weight:600;word-break:break-all}
+  .sub-head .meta{margin-left:auto;color:var(--muted);font-size:13px;white-space:nowrap}
+  .badge{font-size:12px;font-weight:700;padding:3px 9px;border-radius:6px}
+  .badge.pass{background:var(--pass-bg);color:var(--pass)} .badge.fail{background:var(--fail-bg);color:var(--fail)}
+  .badge.none{background:#eceff3;color:var(--muted)}
+  .sub-body{padding:0 15px 12px;display:none}
+  .sub.open .sub-body{display:block}
+  table{border-collapse:collapse;width:100%;font-size:13.5px;margin-top:6px}
+  th,td{border:1px solid var(--border);padding:7px 9px;text-align:left;vertical-align:top}
+  th{background:var(--navy);color:#fff;font-weight:600}
+  tr.fail td{background:var(--fail-bg)} tr.warn td{background:var(--warn-bg)}
+  .ph{color:var(--warn);font-style:italic;font-size:12px;margin-left:6px}
+  .gaps{font-size:13px;color:var(--muted);margin-top:8px}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:6px}
+  .status{font-size:13px;color:var(--muted)}
+  .status.ok{color:var(--pass)} .status.err{color:var(--fail)}
+  .spinner{display:inline-block;width:15px;height:15px;border:2px solid #c9d2e0;border-top-color:var(--navy);
+           border-radius:50%;animation:spin .7s linear infinite;vertical-align:-2px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .muted{color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <h1>QAQC Form Validator</h1>
+  <span class="defs" id="defsInfo">loading definitions…</span>
+  <a id="logoutLink" href="/logout" style="display:none;color:#cfd8ea;font-size:13px;margin-left:16px;text-decoration:none">Sign out</a>
+</header>
+
+<main>
+  <div class="card">
+    <div id="drop" class="drop">
+      <b>Drop submittal PDFs here</b><br>
+      <span class="hint">or click to choose files</span>
+      <input type="file" id="fileInput" accept="application/pdf" multiple hidden>
+    </div>
+    <div id="localPathBlock">
+      <div class="or">— or validate a folder on this machine —</div>
+      <div class="row">
+        <input type="text" id="pathInput" placeholder="C:\path\to\inbox   (folder or a single .pdf)">
+        <button id="pathBtn">Validate path</button>
+      </div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <span class="status" id="runStatus"></span>
+    </div>
+  </div>
+
+  <div class="card" id="resultsCard" style="display:none">
+    <div class="chips" id="summaryChips"></div>
+    <div class="actions">
+      <a id="dlLink" href="#" ><button class="ghost sm">⤓ Download Excel report</button></a>
+      <button class="ghost sm" id="emailBtn">✉ Send digest email</button>
+      <span class="status" id="emailStatus"></span>
+    </div>
+    <div id="submittals" style="margin-top:14px"></div>
+  </div>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+let currentBatch = null;
+
+async function loadDefs(){
+  try{
+    const defs = await (await fetch('/api/definitions')).json();
+    $('#defsInfo').textContent =
+      defs.length + ' test definition' + (defs.length===1?'':'s') + ' loaded';
+  }catch(e){ $('#defsInfo').textContent = 'definitions unavailable'; }
+}
+async function refreshEmailStatus(){
+  try{
+    const s = await (await fetch('/api/email/status')).json();
+    if(s.configured){
+      $('#emailStatus').textContent = '→ ' + s.recipients.join(', ');
+      $('#emailBtn').disabled = false;
+    }else{
+      $('#emailStatus').textContent = 'email not configured (set QAQC_SMTP_* env vars)';
+      $('#emailBtn').disabled = true;
+    }
+  }catch(e){}
+}
+
+function esc(s){ return (s??'').toString().replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+function renderBatch(b){
+  currentBatch = b;
+  $('#resultsCard').style.display = '';
+  $('#dlLink').href = b.xlsx_url;
+  const c = [];
+  c.push(`<span class="chip ${b.total_failures?'fail':'pass'}">${b.total_failures} failure${b.total_failures===1?'':'s'}</span>`);
+  c.push(`<span class="chip">${b.submittals.length} submittal${b.submittals.length===1?'':'s'}</span>`);
+  c.push(`<span class="chip pass">${b.files_passed} passed</span>`);
+  if(b.files_failed) c.push(`<span class="chip fail">${b.files_failed} with failures</span>`);
+  if(b.unidentified_total) c.push(`<span class="chip gap">${b.unidentified_total} page(s) no definition</span>`);
+  $('#summaryChips').innerHTML = c.join('');
+
+  const parts = b.submittals.map((s,i)=>{
+    const status = s.failure_count ? 'fail' : (s.identified_count ? 'pass' : 'none');
+    const label = s.failure_count ? 'FAIL' : (s.identified_count ? 'PASS' : 'NO DEF');
+    let rows = s.failures.map(f=>`
+      <tr class="${f.severity==='warn'?'warn':'fail'}">
+        <td>${f.page}</td><td>${esc(f.test_name)}</td><td>${esc(f.rule)}</td>
+        <td>${f.severity}</td><td>${esc(f.value_found)}</td>
+        <td>${esc(f.detail)}${f.placeholder?'<span class="ph">placeholder criteria</span>':''}</td>
+      </tr>`).join('');
+    const failTable = s.failure_count ? `
+      <table><thead><tr><th>Page</th><th>Test</th><th>Rule</th><th>Sev.</th><th>Value</th><th>Detail</th></tr></thead>
+      <tbody>${rows}</tbody></table>` : `<div class="muted" style="margin-top:6px">No rule failures.</div>`;
+    const idList = s.identified.map(p=>`p${p.page} ${esc(p.test_name)}`).join(' · ') || '—';
+    const gaps = s.unidentified_pages.length
+      ? `<div class="gaps">Coverage gaps (no definition): ${s.unidentified_pages.map(p=>'p'+p).join(', ')}</div>` : '';
+    return `
+     <div class="sub ${s.failure_count?'open':''}" data-i="${i}">
+       <div class="sub-head" onclick="this.parentNode.classList.toggle('open')">
+         <span class="badge ${status}">${label}</span>
+         <span class="name">${esc(s.file_name)}</span>
+         <span class="meta">${s.page_count} pages · ${s.identified_count} identified · ${s.failure_count} failure(s)</span>
+       </div>
+       <div class="sub-body">
+         <div class="hint" style="margin-top:8px">Identified: ${idList}</div>
+         ${failTable}${gaps}
+       </div>
+     </div>`;
+  });
+  $('#submittals').innerHTML = parts.join('');
+  $('#emailStatus').textContent = ''; $('#emailStatus').className='status';
+}
+
+function busy(on, msg){
+  $('#runStatus').innerHTML = on ? `<span class="spinner"></span> ${esc(msg||'Validating…')}` : (msg||'');
+  $('#pathBtn').disabled = on;
+}
+
+async function validateFiles(fileList){
+  const fd = new FormData();
+  [...fileList].forEach(f=>fd.append('files', f));
+  busy(true, `Validating ${fileList.length} file(s)…`);
+  try{
+    const r = await fetch('/api/validate', {method:'POST', body:fd});
+    const b = await r.json();
+    if(!r.ok){ busy(false, ''); $('#runStatus').innerHTML=`<span class="status err">${esc(b.error||'Error')}</span>`; return; }
+    busy(false,''); renderBatch(b);
+  }catch(e){ busy(false,''); $('#runStatus').innerHTML=`<span class="status err">${esc(e.message)}</span>`; }
+}
+
+async function validatePath(){
+  const path = $('#pathInput').value.trim();
+  if(!path) return;
+  busy(true, 'Validating path…');
+  try{
+    const r = await fetch('/api/validate-path', {method:'POST', headers:{'Content-Type':'application/json'},
+                                                 body:JSON.stringify({path})});
+    const b = await r.json();
+    if(!r.ok){ busy(false,''); $('#runStatus').innerHTML=`<span class="status err">${esc(b.error||'Error')}</span>`; return; }
+    busy(false,''); renderBatch(b);
+  }catch(e){ busy(false,''); $('#runStatus').innerHTML=`<span class="status err">${esc(e.message)}</span>`; }
+}
+
+async function sendEmail(){
+  if(!currentBatch) return;
+  $('#emailBtn').disabled = true;
+  $('#emailStatus').textContent = 'sending…'; $('#emailStatus').className='status';
+  try{
+    const r = await fetch('/api/email/'+currentBatch.batch_id, {method:'POST'});
+    const d = await r.json();
+    if(r.ok && d.sent){ $('#emailStatus').textContent = '✓ sent to ' + d.recipients.join(', '); $('#emailStatus').className='status ok'; }
+    else { $('#emailStatus').textContent = d.error||'send failed'; $('#emailStatus').className='status err'; }
+  }catch(e){ $('#emailStatus').textContent = e.message; $('#emailStatus').className='status err'; }
+  $('#emailBtn').disabled = false;
+}
+
+// wiring
+const drop = $('#drop'), fi = $('#fileInput');
+drop.onclick = ()=>fi.click();
+fi.onchange = ()=>{ if(fi.files.length) validateFiles(fi.files); };
+['dragover','dragenter'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('hot');}));
+['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('hot');}));
+drop.addEventListener('drop', e=>{ const f=[...e.dataTransfer.files].filter(x=>x.name.toLowerCase().endsWith('.pdf')); if(f.length) validateFiles(f); });
+$('#pathBtn').onclick = validatePath;
+$('#pathInput').addEventListener('keydown', e=>{ if(e.key==='Enter') validatePath(); });
+$('#emailBtn').onclick = sendEmail;
+
+async function applyCapabilities(){
+  try{
+    const c = await (await fetch('/api/capabilities')).json();
+    if(!c.local_path){ const b=$('#localPathBlock'); if(b) b.style.display='none'; }
+    if(c.auth){ const l=$('#logoutLink'); if(l) l.style.display='inline'; }
+  }catch(e){}
+}
+
+loadDefs(); refreshEmailStatus(); applyCapabilities();
+</script>
+</body>
+</html>

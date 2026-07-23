@@ -6,6 +6,7 @@ _batch/
 _*.txt
 *.xlsx
 *.html
+!qaqc/ui.html
 Forms from Jeremy/
 .git/
 .gitignore
