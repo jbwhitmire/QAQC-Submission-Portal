@@ -259,7 +259,14 @@ def create_app(allow_local_path: bool | None = None) -> Flask:
         try:
             send_email(cfg, subject, text_body, html_body)
         except Exception as exc:
-            return jsonify({"error": f"Send failed: {exc}"}), 502
+            msg = str(exc)
+            hint = ""
+            low = msg.lower()
+            if "name or service not known" in low or "-2" in msg or "getaddrinfo" in low:
+                hint = " — can't resolve the mail server; check QAQC_SMTP_HOST (should be just 'smtp.gmail.com')."
+            elif "authentication" in low or "username and password" in low or "5.7.8" in msg:
+                hint = " — Gmail rejected the login; use a 16-char App Password (not your account password) in QAQC_SMTP_PASS."
+            return jsonify({"error": f"Send failed: {msg}{hint}"}), 502
         return jsonify({"sent": True, "recipients": cfg.recipients, "subject": subject})
 
     return app

@@ -33,6 +33,24 @@ from .models import SubmittalResult
 # --------------------------------------------------------------------------- #
 #  SMTP configuration (from environment)                                       #
 # --------------------------------------------------------------------------- #
+def _clean_host_port(raw_host, port: int) -> tuple[Optional[str], int]:
+    """Normalize a pasted SMTP host so common mistakes don't cause DNS failures:
+    strip whitespace/quotes, drop a scheme (https://), and split an accidental
+    host:port back into host + port.  'smtp.gmail.com:587' -> ('smtp.gmail.com', 587).
+    """
+    h = (raw_host or "").strip().strip('"').strip("'").strip()
+    if not h:
+        return None, port
+    if "://" in h:                      # someone pasted https://smtp...
+        h = h.split("://", 1)[1]
+    h = h.strip("/")
+    if ":" in h:                        # host:port baked into the host field
+        base, _, tail = h.rpartition(":")
+        if tail.isdigit():
+            h, port = base, int(tail)
+    return h.strip() or None, port
+
+
 @dataclass
 class EmailConfig:
     host: Optional[str] = None
@@ -46,13 +64,18 @@ class EmailConfig:
     def from_env(cls) -> "EmailConfig":
         to = os.environ.get("QAQC_EMAIL_TO", "")
         recipients = [r.strip() for r in to.split(",") if r.strip()]
-        user = os.environ.get("QAQC_SMTP_USER")
+        user = (os.environ.get("QAQC_SMTP_USER") or "").strip() or None
+        try:
+            port = int((os.environ.get("QAQC_SMTP_PORT") or "587").strip())
+        except ValueError:
+            port = 587
+        host, port = _clean_host_port(os.environ.get("QAQC_SMTP_HOST"), port)
         return cls(
-            host=os.environ.get("QAQC_SMTP_HOST"),
-            port=int(os.environ.get("QAQC_SMTP_PORT", "587")),
+            host=host,
+            port=port,
             user=user,
             password=os.environ.get("QAQC_SMTP_PASS"),
-            sender=os.environ.get("QAQC_EMAIL_FROM") or user,
+            sender=(os.environ.get("QAQC_EMAIL_FROM") or "").strip() or user,
             recipients=recipients,
         )
 
